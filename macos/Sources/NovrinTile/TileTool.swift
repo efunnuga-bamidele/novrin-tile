@@ -48,6 +48,9 @@ import TileCore
 
     // MARK: Shortcuts
 
+    /// Whether pressing the shortcut reaches Tile now.
+    func works(_ owner: TileStore.Owner) -> Bool { !taken.contains(owner.name) && store.shortcuts.contains { $0.owner == owner && !leftToVoiceOver($0.combo) } }
+
     private func leftToVoiceOver(_ c: KeyCombo) -> Bool { voiceOver && c.control && c.option }
 
     private func registerAll() {
@@ -68,6 +71,7 @@ import TileCore
         if let other = store.user(of: combo, except: owner) { return "Already used for “\(other)”" }
         if store.shortcuts.contains(where: { $0.owner == owner && $0.combo == combo }), registered.contains(owner.name) { return nil }
         if leftToVoiceOver(combo) { return "VoiceOver uses ⌃⌥" }
+        if HotKeys.isMacShortcut(combo) { return "macOS uses \(combo.label)" }
         guard register(combo, owner) else { return "\(combo.label) is taken by another app" }
         taken.remove(owner.name)
         store.setShortcut(combo, for: owner)

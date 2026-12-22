@@ -72,6 +72,29 @@ let left = Screen(frame: CGRect(x: -1920, y: 100, width: 1920, height: 1080), vi
         #expect(Drag.isMove(from: a, to: CGRect(x: 180, y: 140, width: 300, height: 200)))          // macOS gives a tiled window its old size back
     }
 
+    @Test func pullingWithOptionIsNotAMove() {
+        let a = CGRect(x: 600, y: 200, width: 500, height: 400)
+        #expect(!Drag.isMove(from: a, to: CGRect(x: 0, y: 200, width: 1700, height: 400)))
+        #expect(!Drag.isMove(from: a, to: CGRect(x: 500, y: 150, width: 700, height: 500)))
+    }
+
+    /// As listed on a Mac with macOS 27: the menu bar, the Dock's invisible window over everything, then the apps.
+    @Test func findsTheWindowUnderTheDocksInvisibleOne() {
+        func w(_ id: UInt32, _ layer: Int, _ frame: CGRect, app: Int32 = 5, alpha: Double = 1) -> ListedWindow { ListedWindow(id: id, app: app, layer: layer, alpha: alpha, frame: frame) }
+        let palette = w(3, 3, CGRect(x: 100, y: 100, width: 50, height: 50))
+        let list = [w(1, 24, CGRect(x: 0, y: 0, width: 1728, height: 33)), w(2, 20, laptop.frame), palette, w(4, 0, laptop.frame, alpha: 0),
+                    w(5, 0, CGRect(x: 80, y: 80, width: 600, height: 400)), w(6, 0, CGRect(x: 300, y: 300, width: 900, height: 600), app: 9)]
+        func at(_ x: Double, _ y: Double, own: Int32 = 1) -> UInt32? { Drag.window(at: CGPoint(x: x, y: y), in: list, screens: [laptop], own: own)?.id }
+        #expect(at(400, 90) == 5 && at(1000, 310) == 6 && at(400, 350) == 5)
+        #expect(at(110, 110) == nil && at(500, 10) == nil && at(1700, 1000) == nil)
+        #expect(at(400, 90, own: 5) == nil && at(400, 350, own: 5) == nil)              // Tile's own window hides the one behind
+    }
+
+    @Test func nearTheEdge() {
+        #expect(Drag.isNearEdge(CGPoint(x: 0, y: 500), in: [laptop]) && Drag.isNearEdge(CGPoint(x: 900, y: 1110), in: [laptop]))
+        #expect(!Drag.isNearEdge(CGPoint(x: 40, y: 500), in: [laptop]))
+    }
+
     @Test func theSmallestZoneWins() {
         let big = Zone(name: "Big", left: 0, top: 0, width: 12, height: 12), small = Zone(name: "Small", left: 6, top: 6, width: 3, height: 3)
         let v = laptop.visible

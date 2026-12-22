@@ -60,7 +60,8 @@ struct RootView: View {
     private var note: String {
         if !tool.allowed { return "Tile needs the Accessibility permission to move windows. Choose Allow, then switch on Novrin Tile." }
         if let refusal = tool.refusal { return refusal.message }
-        return tool.store.settings.shortcuts[Command.leftHalf.rawValue].map { "Try \($0.label) in any app: its window takes the left half." } ?? "Choose your shortcuts to begin."
+        guard let combo = tool.store.settings.shortcuts[Command.leftHalf.rawValue], tool.works(.command(.leftHalf)) else { return "See Shortcuts for the keys, or use the menu bar." }
+        return "Try \(combo.label) in any app: its window takes the left half."
     }
 }
 

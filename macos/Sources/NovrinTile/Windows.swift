@@ -48,13 +48,14 @@ struct RemoteWindow: MovableWindow {
 actor RemoteWindows {
     private var tiler = Tiler<RemoteWindow>()
 
+    /// An app that hangs must not hold up the next move for long. Set on this element, the limit counts for all.
+    init() { AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 1) }
+
     /// `at` is where the window is now, for a dragged one; otherwise it is the app's window in front.
     func move(app pid: pid_t, at place: CGRect? = nil, _ move: Move, screens: [Screen], gap: Double, before: CGRect? = nil) -> Refusal? {
         guard AXIsProcessTrusted() else { return .noPermission }
         let app = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(app, 1)              // an app that hangs must not hold up the next move for long
         guard let window = place.map({ Self.window(of: app, at: $0) }) ?? (RemoteWindow.element(app, "AXFocusedWindow") ?? RemoteWindow.element(app, "AXMainWindow")).map(RemoteWindow.init) else { return .noWindow }
-        AXUIElementSetMessagingTimeout(window.element, 1)
         // With this on, as some assistive apps set it, apps slide their windows and report places on the way
         let sliding = "AXEnhancedUserInterface" as CFString
         let slides = RemoteWindow.read(app, "AXEnhancedUserInterface") as? Bool == true
@@ -64,8 +65,12 @@ actor RemoteWindows {
     }
 
     private static func window(of app: AXUIElement, at place: CGRect) -> RemoteWindow? {
-        let all = (RemoteWindow.read(app, "AXWindows") as? [AXUIElement] ?? []).map(RemoteWindow.init)
-        return all.first { w in w.frame.map { abs($0.minX - place.minX) <= 2 && abs($0.minY - place.minY) <= 2 && abs($0.width - place.width) <= 2 && abs($0.height - place.height) <= 2 } ?? false }
+        for element in RemoteWindow.read(app, "AXWindows") as? [AXUIElement] ?? [] {
+            var value: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, "AXPosition" as CFString, &value) == .cannotComplete { return nil }       // it hangs; the others would too
+            if let f = RemoteWindow(element: element).frame, abs(f.minX - place.minX) <= 2, abs(f.minY - place.minY) <= 2, abs(f.width - place.width) <= 2, abs(f.height - place.height) <= 2 { return RemoteWindow(element: element) }
+        }
+        return nil
     }
 }
 

@@ -7,7 +7,37 @@ public struct Drop: Equatable, Sendable {
     public let screen: Screen
 }
 
+/// A window as macOS lists them, front to back.
+public struct ListedWindow: Equatable, Sendable {
+    public let id: UInt32
+    public let app: Int32
+    public let layer: Int
+    public let alpha: Double
+    public let frame: CGRect
+    public init(id: UInt32, app: Int32, layer: Int, alpha: Double, frame: CGRect) {
+        self.id = id
+        self.app = app
+        self.layer = layer
+        self.alpha = alpha
+        self.frame = frame
+    }
+}
+
 public enum Drag {
+    /// The ordinary window on top at a point, or nil on a menu, a palette or the desktop.
+    /// The Dock keeps an invisible window over the whole screen, and so do screen dimmers; the pointer goes through those.
+    public static func window(at p: CGPoint, in list: [ListedWindow], screens: [Screen], own: Int32) -> ListedWindow? {
+        let top = list.first { w in
+            w.alpha > 0 && w.frame.contains(p) && !(w.layer != 0 && screens.contains { w.frame.insetBy(dx: -1, dy: -1).contains($0.frame) })
+        }
+        return top.flatMap { $0.layer == 0 && $0.app != own ? $0 : nil }
+    }
+
+    /// Where macOS's own snapping may act. Wider than Tile's margin, to be sure.
+    public static func isNearEdge(_ p: CGPoint, in screens: [Screen]) -> Bool {
+        screen(at: p, in: screens).map { !$0.frame.insetBy(dx: 12, dy: 12).contains(p) } ?? false
+    }
+
     /// How close to the screen's edge the pointer must be, and how much of an edge belongs to its corner.
     static let margin = 4.0, corner = 120.0
 
@@ -15,8 +45,9 @@ public enum Drag {
     public static func isMove(from a: CGRect, to b: CGRect) -> Bool {
         if a.origin == b.origin { return false }
         if a.size == b.size { return true }
-        // Pulling the left or top edge moves the corner too, but the opposite edge stays
-        let pulledX = a.minX == b.minX || abs(a.maxX - b.maxX) < 1, pulledY = a.minY == b.minY || abs(a.maxY - b.maxY) < 1
+        // Pulling the left or top edge moves the corner too, but the opposite edge stays, or with ⌥ the middle
+        let pulledX = a.minX == b.minX || abs(a.maxX - b.maxX) < 1 || abs(a.midX - b.midX) <= 1
+        let pulledY = a.minY == b.minY || abs(a.maxY - b.maxY) < 1 || abs(a.midY - b.midY) <= 1
         return !(pulledX && pulledY)
     }
 

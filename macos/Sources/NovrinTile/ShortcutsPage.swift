@@ -28,7 +28,7 @@ struct ShortcutsPage: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                PageHead("Shortcuts", note: "They work in every app. Click one to change it.").padding(.bottom, 8)
+                PageHead("Shortcuts", note: "They work in every app. Click one to change it. If another window app uses the same keys, Tile may take them over.").padding(.bottom, 8)
                 if tool.voiceOver { Text("VoiceOver is on and uses ⌃⌥, so Tile leaves the shortcuts with those keys to it.").foregroundStyle(Tone.warning) }
                 ForEach(Command.groups, id: \.title) { group in
                     Card(group.title) {
@@ -49,7 +49,7 @@ struct ShortcutsPage: View {
         }
         .confirmationDialog("Use the original shortcuts?", isPresented: $askUsual) {
             Button("Use the original shortcuts") { tool.usualShortcuts() }
-        } message: { Text("This replaces the ones you chose on this page.") }
+        } message: { Text("This replaces the ones you chose on this page. A zone that uses one of the original shortcuts loses it.") }
     }
 }
 

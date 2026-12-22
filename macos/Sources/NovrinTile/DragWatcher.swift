@@ -1,4 +1,5 @@
 import AppKit
+import NovrinUI
 import SwiftUI
 import TileCore
 
@@ -15,12 +16,11 @@ enum SystemSnapping {
 
 /// Follows windows dragged in other apps. It only looks at where windows are, never at what is in them.
 @MainActor final class DragWatcher {
-    private struct Dragged { let id: CGWindowID; let app: pid_t; let start: CGRect }
     private let tool: TileTool
     private let preview = Preview()
     private var monitor: Any?
-    private var pressed: CGPoint?
-    private var dragged: Dragged?
+    /// The window under the last press, as it was then.
+    private var dragged: ListedWindow?
     private var drop: Drop?
 
     init(tool: TileTool) { self.tool = tool }
@@ -38,21 +38,20 @@ enum SystemSnapping {
     }
 
     private func handle(_ event: NSEvent) {
-        let mouse = NSEvent.mouseLocation, p = CGPoint(x: mouse.x, y: NSScreen.mainHeight - mouse.y)
+        // Where the event happened; the pointer may be elsewhere by now
+        let mouse = NSEvent.mouseLocation, p = event.cgEvent?.location ?? CGPoint(x: mouse.x, y: NSScreen.mainHeight - mouse.y)
         switch event.type {
         case .leftMouseDown:
             end()
-            pressed = p
-        case .leftMouseDragged, .flagsChanged:
-            guard let pressed else { return }
-            if dragged == nil, event.type == .leftMouseDragged {
-                guard let found = Self.window(at: pressed) else { self.pressed = nil; return }      // the desktop, the Dock, a menu
-                dragged = found
-            }
-            follow(p, shift: event.modifierFlags.contains(.shift))
+            // Now, not when the drag begins: the window may have moved by then
+            dragged = Drag.window(at: p, in: Self.list([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID), screens: NSScreen.all, own: getpid())
+        case .leftMouseDragged: follow(p, shift: event.modifierFlags.contains(.shift))
+        case .flagsChanged:
+            // The end of a drag can go missing, for instance when the screen locks
+            if NSEvent.pressedMouseButtons & 1 == 0 { end() } else { follow(p, shift: event.modifierFlags.contains(.shift)) }
         case .leftMouseUp:
-            if let dragged, let drop, let now = Self.frame(of: dragged.id), Drag.isMove(from: dragged.start, to: now) {
-                tool.drop(drop, app: dragged.app, at: now, before: dragged.start)
+            if let dragged, let drop, let now = Self.frame(of: dragged.id), Drag.isMove(from: dragged.frame, to: now) {
+                tool.drop(drop, app: dragged.app, at: now, before: dragged.frame)
             }
             end()
         default: break
@@ -61,11 +60,13 @@ enum SystemSnapping {
 
     private func follow(_ p: CGPoint, shift: Bool) {
         guard let dragged else { return }
-        let screens = NSScreen.all, zones = shift && tool.store.settings.zones ? tool.store.zones : []
+        let screens = NSScreen.all
+        // At the edges macOS may place the window itself, zones or not
+        let zones = shift && tool.store.settings.zones && !(tool.systemSnaps && Drag.isNearEdge(p, in: screens)) ? tool.store.zones : []
         var new = zones.isEmpty ? nil : Drag.zone(at: p, in: screens, zones: zones)
         if new == nil, zones.isEmpty, tool.edgesActive { new = Drag.edge(at: p, in: screens) }
         // Only a window that has really moved is being dragged; selecting text to the edge is not
-        guard new != nil || !zones.isEmpty, let now = Self.frame(of: dragged.id), Drag.isMove(from: dragged.start, to: now) else {
+        guard new != nil || !zones.isEmpty, let now = Self.frame(of: dragged.id), Drag.isMove(from: dragged.frame, to: now) else {
             drop = nil
             preview.hide()
             return
@@ -75,23 +76,18 @@ enum SystemSnapping {
     }
 
     private func end() {
-        (pressed, dragged, drop) = (nil, nil, nil)
+        (dragged, drop) = (nil, nil)
         preview.hide()
     }
 
-    private static func list(_ options: CGWindowListOption, _ id: CGWindowID) -> [[String: Any]] { CGWindowListCopyWindowInfo(options, id) as? [[String: Any]] ?? [] }
-    private static func bounds(_ info: [String: Any]) -> CGRect? { (info[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
-    private static func frame(of id: CGWindowID) -> CGRect? { list(.optionIncludingWindow, id).first.flatMap(bounds) }
-
-    /// The window drawn on top at a point, if it is an ordinary one of another app.
-    private static func window(at p: CGPoint) -> Dragged? {
-        for info in list([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) {
-            guard let frame = bounds(info), frame.contains(p), (info[kCGWindowAlpha as String] as? Double ?? 1) > 0,
-                  let id = info[kCGWindowNumber as String] as? CGWindowID, let app = info[kCGWindowOwnerPID as String] as? pid_t, app != getpid() else { continue }
-            return info[kCGWindowLayer as String] as? Int == 0 ? Dragged(id: id, app: app, start: frame) : nil
+    static func list(_ options: CGWindowListOption, _ id: CGWindowID) -> [ListedWindow] {
+        (CGWindowListCopyWindowInfo(options, id) as? [[String: Any]] ?? []).compactMap { info in
+            guard let box = info[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: box),
+                  let id = info[kCGWindowNumber as String] as? UInt32, let app = info[kCGWindowOwnerPID as String] as? Int32 else { return nil }
+            return ListedWindow(id: id, app: app, layer: info[kCGWindowLayer as String] as? Int ?? 0, alpha: info[kCGWindowAlpha as String] as? Double ?? 1, frame: frame)
         }
-        return nil
     }
+    private static func frame(of id: CGWindowID) -> CGRect? { list(.optionIncludingWindow, id).first?.frame }
 }
 
 /// Shows where the window would land.

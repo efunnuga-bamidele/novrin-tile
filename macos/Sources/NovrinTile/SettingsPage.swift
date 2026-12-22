@@ -40,7 +40,7 @@ struct SettingsPage: View {
                     }
                 }
                 Card("Permission") {
-                    SettingRow("Accessibility", note: tool.allowed ? "Given. Tile uses it only to move and resize windows." : "macOS needs you to allow Tile before it can move windows.") {
+                    SettingRow("Accessibility", note: tool.allowed ? "Given. Tile uses it to find, move and resize windows, and to notice when you drag one." : "macOS needs you to allow Tile before it can move windows.") {
                         if tool.allowed { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.teal.bright).accessibilityLabel("Given") } else { Button("Allow…") { tool.askPermission() }.buttonStyle(.chip) }
                     }
                 }
