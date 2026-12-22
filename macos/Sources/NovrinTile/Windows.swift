@@ -13,11 +13,6 @@ struct RemoteWindow: MovableWindow {
         return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
     }
 
-    static func element(_ from: AXUIElement, _ name: String) -> AXUIElement? {
-        guard let v = read(from, name), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
-        return unsafeDowncast(v, to: AXUIElement.self)
-    }
-
     private func value<T: BitwiseCopyable>(_ name: String, _ type: AXValueType, _ empty: T) -> T? {
         guard let v = Self.read(element, name), CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var out = empty
@@ -55,13 +50,23 @@ actor RemoteWindows {
     func move(app pid: pid_t, at place: CGRect? = nil, _ move: Move, screens: [Screen], gap: Double, before: CGRect? = nil) -> Refusal? {
         guard AXIsProcessTrusted() else { return .noPermission }
         let app = AXUIElementCreateApplication(pid)
-        guard let window = place.map({ Self.window(of: app, at: $0) }) ?? (RemoteWindow.element(app, "AXFocusedWindow") ?? RemoteWindow.element(app, "AXMainWindow")).map(RemoteWindow.init) else { return .noWindow }
+        guard let window = place.map({ Self.window(of: app, at: $0) }) ?? Self.front(of: app) else { return .noWindow }
         // With this on, as some assistive apps set it, apps slide their windows and report places on the way
         let sliding = "AXEnhancedUserInterface" as CFString
         let slides = RemoteWindow.read(app, "AXEnhancedUserInterface") as? Bool == true
         if slides { AXUIElementSetAttributeValue(app, sliding, kCFBooleanFalse) }
         defer { if slides { AXUIElementSetAttributeValue(app, sliding, kCFBooleanTrue) } }
         return tiler.move(window, move, screens: screens, gap: gap, before: before)
+    }
+
+    private static func front(of app: AXUIElement) -> RemoteWindow? {
+        for name in ["AXFocusedWindow", "AXMainWindow"] {
+            var value: CFTypeRef?
+            let answer = AXUIElementCopyAttributeValue(app, name as CFString, &value)
+            if answer == .cannotComplete { return nil }
+            if answer == .success, let value, CFGetTypeID(value) == AXUIElementGetTypeID() { return RemoteWindow(element: unsafeDowncast(value, to: AXUIElement.self)) }
+        }
+        return nil
     }
 
     private static func window(of app: AXUIElement, at place: CGRect) -> RemoteWindow? {

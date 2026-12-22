@@ -96,7 +96,7 @@ struct ZonesPage: View {
             SettingRow("Name") {
                 TextField("Name", text: Binding { zone?.name ?? "" } set: { new in change { $0.name = new } }).textFieldStyle(.roundedBorder).labelsHidden().frame(width: 220)
             }
-            SettingRow("Shortcut") { OwnerShortcut(tool: tool, owner: .zone(z.id), title: z.name, combo: z.shortcut) }
+            SettingRow("Shortcut") { OwnerShortcut(tool: tool, owner: .zone(z.id), title: z.name, combo: z.shortcut).id(z.id) }       // a new field, so recording never passes to another zone
             HStack(spacing: 18) {
                 step("From left", z.left, 0...(Zone.grid - 1)) { v in change { $0.place(left: v) } }
                 step("From top", z.top, 0...(Zone.grid - 1)) { v in change { $0.place(top: v) } }

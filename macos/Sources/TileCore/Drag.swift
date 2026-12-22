@@ -45,10 +45,12 @@ public enum Drag {
     public static func isMove(from a: CGRect, to b: CGRect) -> Bool {
         if a.origin == b.origin { return false }
         if a.size == b.size { return true }
-        // Pulling the left or top edge moves the corner too, but the opposite edge stays, or with ⌥ the middle
-        let pulledX = a.minX == b.minX || abs(a.maxX - b.maxX) < 1 || abs(a.midX - b.midX) <= 1
-        let pulledY = a.minY == b.minY || abs(a.maxY - b.maxY) < 1 || abs(a.midY - b.midY) <= 1
-        return !(pulledX && pulledY)
+        // Pulling the left or top edge moves the corner too, but the opposite edge stays. With ⌥ the middle stays,
+        // or, once one side is stopped by the menu bar, both sides still go outwards.
+        func pulled(_ low: Double, _ high: Double, _ newLow: Double, _ newHigh: Double) -> Bool {
+            low == newLow || abs(high - newHigh) < 1 || abs(low + high - newLow - newHigh) <= 2 || (newLow < low && newHigh > high)
+        }
+        return !(pulled(a.minX, a.maxX, b.minX, b.maxX) && pulled(a.minY, a.maxY, b.minY, b.maxY))
     }
 
     public static func screen(at p: CGPoint, in screens: [Screen]) -> Screen? {

@@ -47,8 +47,8 @@ enum SystemSnapping {
             dragged = Drag.window(at: p, in: Self.list([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID), screens: NSScreen.all, own: getpid())
         case .leftMouseDragged: follow(p, shift: event.modifierFlags.contains(.shift))
         case .flagsChanged:
-            // The end of a drag can go missing, for instance when the screen locks
-            if NSEvent.pressedMouseButtons & 1 == 0 { end() } else { follow(p, shift: event.modifierFlags.contains(.shift)) }
+            tidy()
+            follow(p, shift: event.modifierFlags.contains(.shift))
         case .leftMouseUp:
             if let dragged, let drop, let now = Self.frame(of: dragged.id), Drag.isMove(from: dragged.frame, to: now) {
                 tool.drop(drop, app: dragged.app, at: now, before: dragged.frame)
@@ -74,6 +74,9 @@ enum SystemSnapping {
         drop = new
         if let screen = new?.screen ?? Drag.screen(at: p, in: screens) { preview.show(on: screen, drop: new, zones: zones, gap: tool.store.settings.gap) }
     }
+
+    /// The end of a drag can go missing, for instance when the screen locks; the preview must not stay.
+    func tidy() { if dragged != nil, NSEvent.pressedMouseButtons & 1 == 0 { end() } }
 
     private func end() {
         (dragged, drop) = (nil, nil)

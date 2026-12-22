@@ -76,6 +76,9 @@ let left = Screen(frame: CGRect(x: -1920, y: 100, width: 1920, height: 1080), vi
         let a = CGRect(x: 600, y: 200, width: 500, height: 400)
         #expect(!Drag.isMove(from: a, to: CGRect(x: 0, y: 200, width: 1700, height: 400)))
         #expect(!Drag.isMove(from: a, to: CGRect(x: 500, y: 150, width: 700, height: 500)))
+        // The top stopped at the menu bar while the bottom went on, as measured on a real window
+        #expect(!Drag.isMove(from: CGRect(x: 600, y: 168, width: 500, height: 432), to: CGRect(x: 600, y: 33, width: 500, height: 967)))
+        #expect(!Drag.isMove(from: CGRect(x: 600, y: 168, width: 500, height: 432), to: CGRect(x: 500, y: 33, width: 700, height: 967)))
     }
 
     /// As listed on a Mac with macOS 27: the menu bar, the Dock's invisible window over everything, then the apps.

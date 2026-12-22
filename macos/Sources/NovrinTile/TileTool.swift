@@ -39,6 +39,7 @@ import TileCore
         if snaps != systemSnaps { systemSnaps = snaps }
         if speaks != voiceOver { voiceOver = speaks; registerAll() }
         watcher.isOn = allowed && (edgesActive || (store.settings.zones && !store.zones.isEmpty))
+        watcher.tidy()
     }
 
     func askPermission() {
