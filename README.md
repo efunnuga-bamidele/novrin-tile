@@ -21,7 +21,7 @@ The app is not signed with an Apple developer certificate yet, so macOS may ask 
 ## Build
 
 - `macos/Sources/TileCore`: places, zones, dragging and going back, without the user interface.
-- `macos/Sources/NovrinTile`: the app. It uses [novrin-kit](../novrin-kit), which must be in the folder next to this one.
+- `macos/Sources/NovrinTile`: the app. It uses [novrin-kit](https://github.com/efunnuga-bamidele/novrin-kit), which must be in the folder next to this one.
 
 ```bash
 cd macos && swift test
